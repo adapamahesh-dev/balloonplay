@@ -8,8 +8,8 @@
 namespace {
 const char *kModeNames[] = {"CLASSIC", "SPEED", "BOMB", "ICE", "COIN RUSH", "CHALLENGE",
                             "SURVIVAL", "CHAOS", "WEATHER", "NIGHT", "PARTY", "2 PLAYER"};
-const char *kPowerNames[] = {"LIFE", "FREEZE", "MAGNET", "DOUBLE", "WIND", "AUTO", "TURBO", "LUCKY"};
-const char *kPowerLabels[] = {"LIFE", "ICE", "MAG", "2X", "WIND", "AUTO", "TURBO", "LUCK"};
+const char *kPowerNames[] = {"LIFE", "FREEZE", "MAGNET", "DOUBLE", "WIND", "AUTO", "TURBO", "LUCKY", "CLONE"};
+const char *kPowerLabels[] = {"LIFE", "ICE", "MAG", "2X", "WIND", "AUTO", "TURBO", "LUCK", "CLONE"};
 const char *kAchievementNames[] = {"FIRST POINT", "LEVEL 5", "LEVEL 10", "CENTURY", "COMBO 25",
                                    "COIN COLLECTOR", "POWER HUNTER", "SURVIVOR", "DAILY HERO"};
 const char *kAchievementInfo[] = {"SCORE A POINT", "REACH LEVEL 5", "REACH LEVEL 10", "SCORE 100",
@@ -808,9 +808,9 @@ void Renderer::drawScene() {
         return;
     }
     if (screen_ == Screen::MultiplayerMenu) {
-        const char *names[] = {"OFFLINE 2 PLAYER", "ONLINE 2 PLAYER", "BACK"};
-        const char *descriptions[] = {"SHARE ONE SCREEN", "COMING SOON", "RETURN TO MAIN MENU"};
-        drawMenu("MULTIPLAYER", "CHOOSE A TYPE", names, descriptions, 3, 1, false);
+        const char *names[] = {"OFFLINE 2 PLAYER", "BACK"};
+        const char *descriptions[] = {"SHARE ONE SCREEN", "RETURN TO MAIN MENU"};
+        drawMenu("MULTIPLAYER", "CHOOSE A TYPE", names, descriptions, 2, 1, false);
         return;
     }
     if (screen_ == Screen::OnlineUnavailable) {
@@ -873,6 +873,14 @@ void Renderer::drawScene() {
         const int outfit = std::max(0, std::min(4, static_cast<int>(save_.outfit)));
         drawKid(kidX_, shirts[outfit], kidHitAnimationSeconds_, outfit);
     }
+    if (powerTimers_[kPowerUpTypes - 1] > 0) {
+        const float fade = powerTimers_[kPowerUpTypes - 1] < 3.0f && static_cast<int>(powerTimers_[kPowerUpTypes - 1] * 6) % 2 ? .4f : 1.0f;
+        static const Color cloneShirts[5] = {{.20f, .39f, .88f, 1}, {.55f, .62f, .72f, 1}, {.20f, .62f, .60f, 1}, {.16f, .16f, .22f, 1}, {.55f, .30f, .75f, 1}};
+        const int cloneOutfit = mode_ == Mode::TwoPlayer ? 0 : std::max(0, std::min(4, static_cast<int>(save_.outfit)));
+        Color cloneShirt = cloneShirts[cloneOutfit];
+        cloneShirt.a = fade;
+        drawKid(cloneX_, cloneShirt, cloneHitAnimationSeconds_, cloneOutfit);
+    }
     if (hazard_.active) {
         addRect(hazard_.x - 30, hazard_.y - 23, hazard_.x + 30, hazard_.y + 23, {.96f, .32f, .20f, 1});
         addText("+2", hazard_.x - 20, hazard_.y - 13, 24, {1, 1, 1, 1});
@@ -886,7 +894,7 @@ void Renderer::drawScene() {
         addCircle(powerUp_.x, powerUp_.y, powerUp_.radius * 1.3f * pulse, {1, 1, 1, .35f});
         addCircle(powerUp_.x, powerUp_.y, powerUp_.radius, {.55f, .25f, .85f, 1});
         const char *label = kPowerLabels[powerUpKind_];
-        addText(label, powerUp_.x - std::strlen(label) * 14 * .82f * .5f, powerUp_.y - 7, 14, {1, 1, 1, 1});
+        addText(label, powerUp_.x - std::strlen(label) * 18 * .82f * .5f, powerUp_.y - 9, 18, {1, 1, 1, 1});
     }
 
     if (mode_ == Mode::Weather) {
@@ -1087,7 +1095,7 @@ void Renderer::drawScene() {
     }
     if (screen_ == Screen::GameOver) {
         addRect(0, 0, w, h, {.08f, .16f, .28f, .45f});
-        drawUiCard(w * .08f, h * .27f, w * .92f, h * .73f, {.22f, .43f, .62f, 1});
+        drawUiCard(w * .08f, h * .27f, w * .92f, reviveAvailable() ? h * .83f : h * .73f, {.22f, .43f, .62f, 1});
         const bool campaign = campaignStage_ > 0;
         const bool cleared = campaign && campaignResultStars_ > 0;
         const bool chapterEnd = campaign && cleared && campaignStage_ % 5 == 0;
@@ -1121,5 +1129,27 @@ void Renderer::drawScene() {
         const float secondaryScale = std::min(w * .035f, w * .48f / (std::strlen(secondary) * .82f));
         addText(secondary, (w - std::strlen(secondary) * secondaryScale * .82f) * .5f,
                 h * .63f - secondaryScale * .5f, secondaryScale, {1, 1, 1, 1});
+        if (reviveAvailable()) {
+            const auto ad = adRewardRect();
+            drawUiCard(ad[0], ad[1], ad[2], ad[3], {.80f, .52f, .10f, 1});
+            const char *adText = "WATCH AD: EXTRA LIFE";
+            const float adScale = fitText(adText, (ad[2] - ad[0]) * .9f, std::min(w * .035f, (ad[3] - ad[1]) * .30f));
+            addBoldText(adText, (w - std::strlen(adText) * adScale * .82f) * .5f,
+                        (ad[1] + ad[3] - adScale) * .5f, adScale, {1, 1, 1, 1});
+        }
+    }
+    if (adTimer_ > 0.0f) {
+        addRect(0, 0, w, h, {.04f, .05f, .12f, .94f});
+        const char *adTitle = "SAMPLE AD";
+        const float titleScale = fitText(adTitle, w * .7f, std::min(w * .08f, h * .05f));
+        addBoldText(adTitle, (w - std::strlen(adTitle) * titleScale * .82f) * .5f, h * .38f, titleScale, {1, .86f, .25f, 1});
+        std::snprintf(label, sizeof(label), "%d", static_cast<int>(std::ceil(adTimer_)));
+        const float countScale = std::min(w * .2f, h * .12f);
+        addBoldText(label, (w - std::strlen(label) * countScale * .82f) * .5f, h * .46f, countScale, {1, 1, 1, 1});
+        const char *adNote = "EXTRA LIFE AFTER THE AD";
+        const float noteScale = fitText(adNote, w * .8f, std::min(w * .035f, h * .02f));
+        addBoldText(adNote, (w - std::strlen(adNote) * noteScale * .82f) * .5f, h * .62f, noteScale, {.8f, .9f, 1, 1});
+        addRoundedRect(w * .2f, h * .68f, w * .8f, h * .70f, h * .01f, {.2f, .25f, .4f, 1});
+        addRoundedRect(w * .2f, h * .68f, w * (.2f + .6f * (1.0f - adTimer_ / 5.0f)), h * .70f, h * .01f, {1, .75f, .2f, 1});
     }
 }

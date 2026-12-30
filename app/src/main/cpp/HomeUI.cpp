@@ -36,15 +36,14 @@ void Renderer::handleHomeTap(float x, float y) {
     const float w = static_cast<float>(width_), h = static_cast<float>(height_);
     const float nx = x / w, ny = y / h;
     if (ny >= .91f) {
-        const int tab = std::min(4, std::max(0, static_cast<int>(nx * 5)));
+        const int tab = std::min(2, std::max(0, static_cast<int>(nx * 3)));
         if (tab == 0) homeScroll_ = 0;
         if (tab == 1) screen_ = Screen::ModeMenu;
         if (tab == 2) { collectionPage_ = 0; progressionMessage_.clear(); screen_ = Screen::Collection; }
-        if (tab >= 3) screen_ = Screen::ComingSoon;
     } else if (ny < kContentTop) {
         if (nx >= .91f) screen_ = Screen::Settings;
         else if (nx >= .81f) activateHomeAction(4);
-        else if (nx >= .55f) screen_ = Screen::ComingSoon;
+        else if (nx >= .55f) return;
         else if (nx < .17f) screen_ = Screen::Customize;
         else if (nx < .25f) { collectionPage_ = progression_.selectedBalloon / 8; screen_ = Screen::Collection; }
         else return;
@@ -58,12 +57,11 @@ void Renderer::handleHomeTap(float x, float y) {
             homeTapIndex_ = 0;
             homeTapTime_ = .8f;
         } else if (cy >= .475f && cy <= .575f) {
-            const int item = std::min(4, std::max(0, static_cast<int>(nx * 5)));
+            const int item = std::min(3, std::max(0, static_cast<int>(nx * 4)));
             if (item == 0) openCampaignMap();
             if (item == 1) screen_ = Screen::ModeMenu;
             if (item == 2) { collectionPage_ = 0; progressionMessage_.clear(); screen_ = Screen::Collection; }
             if (item == 3) { progressionMessage_.clear(); screen_ = Screen::SkyHub; }
-            if (item == 4) screen_ = Screen::ComingSoon;
         } else if (cy >= .60f && cy <= .745f) {
             openCampaignMap();
         } else if (cy >= kModeTop && cy <= kModeBottom) {
@@ -75,8 +73,6 @@ void Renderer::handleHomeTap(float x, float y) {
             const int choice = homeModeIndex_ + slot;
             if (choice >= 6) return;
             startMode(modes[choice]);
-        } else if (cy >= 1.0f && cy <= 1.11f) {
-            screen_ = Screen::ComingSoon;
         } else if (cy >= kCollectionTop && cy <= kCollectionBottom) {
             const int slot = nx >= .055f ? std::min(3, static_cast<int>((nx - .055f) / .25f)) : 0;
             collectionPage_ = std::min(19, (homeCollectionIndex_ + slot) / 8);
@@ -229,11 +225,11 @@ void Renderer::drawHomeScreen() {
         icon(1, w * .84f, (r[1] + r[3]) * .5f, w * .032f, gold);
     }
     if (visible(.475f, .575f)) {
-        const char *names[] = {"Campaign", "Modes", "Collection", "Kingdom", "Events"};
+        const char *names[] = {"Campaign", "Modes", "Collection", "Kingdom"};
         const Color colors[] = {{1,.63f,.28f,1}, {.53f,.73f,1,1}, {1,.49f,.65f,1},
-                                {.41f,.80f,.73f,1}, {.76f,.61f,.96f,1}};
-        for (int i = 0; i < 5; ++i) {
-            const float x = w * (.1f + .2f * i), cy = Y(.510f);
+                                {.41f,.80f,.73f,1}};
+        for (int i = 0; i < 4; ++i) {
+            const float x = w * (.125f + .25f * i), cy = Y(.510f);
             addCircle(x, cy + h * .004f, w * .065f, {.37f,.58f,.69f,.22f}, 28);
             addCircle(x, cy, w * .067f, {1,1,1,.95f}, 28);
             addCircle(x, cy, w * .057f, colors[i], 28);
@@ -300,15 +296,6 @@ void Renderer::drawHomeScreen() {
             icon(1, l + w * .34f, Y(.895f), w * .027f, blue);
         }
     }
-    if (visible(1.0f, 1.11f)) {
-        const float glow = .5f + .5f * std::sin(t * 1.7f);
-        panel(w * .055f, Y(1.0f), w * .945f, Y(1.11f), {1,.91f,.65f,1}, {1,.82f,.91f,1});
-        for (int i = 0; i < 5; ++i)
-            addCircle(w * (.25f + i * .12f), Y(1.055f), w * (.035f + i * .006f),
-                      i % 2 ? Color{.63f,.83f,1,.55f} : Color{1,.75f,.37f,.45f}, 24);
-        addStar(w * .75f, Y(1.055f), w * (.045f + .005f * glow), {1,.83f,.30f,1});
-        centered("SOON", w * .29f, Y(1.045f), w * .26f, std::min(w * .04f, h * .022f), ink);
-    }
     if (visible(kCollectionTop, kCollectionBottom)) {
         for (int slot = 0; slot < 4; ++slot) {
             const int id = homeCollectionIndex_ + slot;
@@ -356,9 +343,6 @@ void Renderer::drawHomeScreen() {
     addStar(w * .225f, h * .053f, w * .015f, {1,.93f,.57f,1});
     std::snprintf(text, sizeof(text), "%d", save_.coins);
     label(text, w * .27f, h * .043f, w * .23f, std::min(w * .034f, h * .019f), ink);
-    addRoundedRect(w * .55f, h * .030f, w * .78f, h * .077f, h * .022f, {1,1,1,1});
-    addStar(w * .59f, h * .053f, w * .024f, {.75f,.65f,1,1});
-    centered("SOON", w * .68f, h * .044f, w * .14f, std::min(w * .026f, h * .014f), ink);
     addCircle(w * .845f, h * .053f, w * .032f, {.75f,.88f,1,1}, 24);
     addCircle(w * .845f, h * .050f, w * .015f, white, 16);
     addRoundedRect(w * .829f, h * .051f, w * .861f, h * .062f, w * .008f, white);
@@ -376,23 +360,17 @@ void Renderer::drawHomeScreen() {
     addCircle(gx, gy, w * .011f, {.98f,.86f,.52f,1}, 16);
 
     panel(w * .025f, h * .905f, w * .975f, h * .99f, {.55f,.75f,.92f,1}, {.72f,.86f,.97f,1});
-    const char *nav[] = {"Home", "Play", "Collection", "Events", "Shop"};
+    const char *nav[] = {"Home", "Play", "Collection"};
     const Color navColors[] = {{.34f,.70f,.97f,1}, {1,.70f,.27f,1}, {1,.49f,.64f,1},
-                               {.74f,.62f,.96f,1}, {.52f,.83f,.72f,1}};
-    for (int i = 0; i < 5; ++i) {
-        const float x = w * (.1f + i * .2f);
+                               };
+    for (int i = 0; i < 3; ++i) {
+        const float x = w * (.1667f + i * .3333f);
         addCircle(x, h * .936f, w * .041f, navColors[i], 24);
         if (i == 0) {
             addTriangle(x - w * .019f, h * .933f, x, h * .922f, x + w * .019f, h * .933f, white);
             addRoundedRect(x - w * .014f, h * .933f, x + w * .014f, h * .947f, w * .004f, white);
         } else {
-            icon(i == 3 ? 4 : i == 4 ? 3 : i, x, h * .936f, w * .039f, navColors[i]);
-        }
-        if (i >= 3) {
-            addRoundedRect(x + w * .015f, h * .913f, x + w * .070f, h * .924f,
-                           h * .005f, {1,.88f,.54f,1});
-            centered("SOON", x + w * .042f, h * .915f, w * .05f,
-                     std::min(w * .014f, h * .008f), ink);
+            icon(i, x, h * .936f, w * .039f, navColors[i]);
         }
         centered(nav[i], x, h * .960f, w * .19f, std::min(w * .026f, h * .014f), ink);
     }

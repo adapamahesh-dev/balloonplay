@@ -10,8 +10,8 @@
 #include <game-activity/native_app_glue/android_native_app_glue.h>
 
 namespace {
-enum Power { Life, Freeze, Magnet, DoubleScore, Wind, AutoBounce, Turbo, Lucky };
-constexpr float kPowerDuration[] = {0, 5, 8, 10, 8, 7, 6, 8};
+enum Power { Life, Freeze, Magnet, DoubleScore, Wind, AutoBounce, Turbo, Lucky, Clone };
+constexpr float kPowerDuration[] = {0, 5, 8, 10, 8, 7, 6, 8, 30};
 constexpr int kBalloonPoints[] = {1, 2, 1, 3, 2, 1, 3, 5, 1, 1};
 constexpr float kBounceTop = 130.0f;
 
@@ -119,17 +119,20 @@ int Renderer::pickBalloonType() {
 
 void Renderer::resetGame() {
     score_ = 0;
+    reviveEase_ = 0.0f;
     playerOneScore_ = 0;
     playerTwoScore_ = 0;
     level_ = 1;
     combo_ = 0;
     frenzyTime_ = 0.0f;
     pendingComboDrops_ = 0;
+    pendingCloneDrop_ = false;
     legendaryMessageTime_ = 0.0f;
     legendaryWon_ = false;
     powerUpsCollected_ = 0;
     sessionCoins_ = 0;
     lives_ = mode_ == Mode::Survival ? 3 : 0;
+    adTimer_ = 0.0f;
     std::fill(powerTimers_, powerTimers_ + kPowerUpTypes, 0.0f);
     balloons_.clear();
     obstacles_.clear();
@@ -307,20 +310,25 @@ void Renderer::onBalloonHit(FallingObject &balloon) {
 }
 
 void Renderer::activatePowerUp(int kind) {
-    static const char *names[] = {"EXTRA LIFE", "FREEZE", "MAGNET", "DOUBLE", "WIND", "AUTO", "TURBO", "LUCKY"};
+    static const char *names[] = {"EXTRA LIFE", "FREEZE", "MAGNET", "DOUBLE", "WIND", "AUTO", "TURBO", "LUCKY", "CLONE 30S"};
     if (kind == Life) lives_ = std::min(5, lives_ + 1);
     else powerTimers_[kind] = kPowerDuration[kind];
+    if (kind == Clone) cloneX_ = kidX_ < width_ * .5f ? width_ * .75f : width_ * .25f;
     ++powerUpsCollected_;
     addPopup(names[kind], width_ * .5f, height_ * .25f);
     audio_.play(Audio::PowerUp);
 }
 
 void Renderer::spawnPowerUp() {
-    int kind = static_cast<int>(nextRandom(0, kPowerUpTypes));
-    kind = std::min(kind, kPowerUpTypes - 1);
+    int kind = static_cast<int>(nextRandom(0, kPowerUpTypes - 1));
+    kind = std::min(kind, kPowerUpTypes - 2);
+    if (pendingCloneDrop_) {
+        kind = Clone;
+        pendingCloneDrop_ = false;
+    }
     if (kind == Life && lives_ >= 5) kind = Freeze;
     powerUpKind_ = kind;
-    powerUp_ = {nextRandom(40.0f, width_ - 40.0f), -40.0f, 32.0f, nextRandom(-30.0f, 30.0f), 110.0f, true};
+    powerUp_ = {nextRandom(52.0f, width_ - 52.0f), -52.0f, 44.0f, nextRandom(-30.0f, 30.0f), 110.0f, true};
 }
 
 void Renderer::spawnObstacle() {
@@ -470,6 +478,7 @@ void Renderer::updateGame(float rawDelta) {
     elapsedSeconds_ += rawDelta;
     kidHitAnimationSeconds_ = std::max(0.0f, kidHitAnimationSeconds_ - rawDelta);
     secondKidHitAnimationSeconds_ = std::max(0.0f, secondKidHitAnimationSeconds_ - rawDelta);
+    cloneHitAnimationSeconds_ = std::max(0.0f, cloneHitAnimationSeconds_ - rawDelta);
     for (auto &timer : powerTimers_) timer = std::max(0.0f, timer - rawDelta);
     frenzyTime_ = std::max(0.0f, frenzyTime_ - rawDelta);
     legendaryMessageTime_ = std::max(0.0f, legendaryMessageTime_ - rawDelta);
@@ -499,6 +508,18 @@ void Renderer::updateGame(float rawDelta) {
     if (mode_ == Mode::Party && nextRandom(0, 1) < rawDelta * 8.0f) spawnConfetti(1);
     if (frenzyTime_ > 0 && nextRandom(0, 1) < rawDelta * 12.0f) spawnConfetti(1);
     if (powerTimers_[AutoBounce] > 0) autoMoveKids(rawDelta);
+    if (powerTimers_[Clone] > 0) {
+        const FallingObject *target = nullptr;
+        for (const auto &balloon : balloons_) {
+            if (!balloon.active || balloon.age < 0.0f) continue;
+            if (target == nullptr || balloon.y > target->y) target = &balloon;
+        }
+        if (target != nullptr) {
+            const float step = 700.0f * rawDelta;
+            cloneX_ += std::max(-step, std::min(step, target->x - cloneX_));
+            cloneX_ = std::max(52.0f, std::min(width_ - 52.0f, cloneX_));
+        }
+    }
 
     if (campaignStage_ == kCampaignStageCount && bossHealth_ > 0) {
         bossHitCooldown_ = std::max(0.0f, bossHitCooldown_ - rawDelta);
@@ -535,7 +556,8 @@ void Renderer::updateGame(float rawDelta) {
         }
     }
 
-    const float baseGravity = 230.0f + difficulty() * 15.0f;
+    reviveEase_ = std::max(0.0f, reviveEase_ - dt);
+    const float baseGravity = (230.0f + difficulty() * 15.0f) * (1.0f - .6f * reviveEase_ / 15.0f);
     auto gravityFor = [&](const FallingObject &balloon) {
         float g = baseGravity;
         if (balloon.type == 9) g *= .55f;
@@ -550,6 +572,10 @@ void Renderer::updateGame(float rawDelta) {
     for (auto &balloon : balloons_) {
         if (!balloon.active) continue;
         balloon.hitCooldown = std::max(0.0f, balloon.hitCooldown - rawDelta);
+        if (balloon.age < 0.0f) {
+            balloon.age = std::min(0.0f, balloon.age + dt);
+            continue;
+        }
         balloon.age += dt;
         balloon.velocityY += gravityFor(balloon) * dt;
         balloon.velocityX += windX_ * dt;
@@ -592,6 +618,7 @@ void Renderer::updateGame(float rawDelta) {
             bounceFromKid(balloon, secondKidX_, &secondKidHitAnimationSeconds_);
         else
             bounceFromKid(balloon, kidX_, &kidHitAnimationSeconds_);
+        if (powerTimers_[Clone] > 0) bounceFromKid(balloon, cloneX_, &cloneHitAnimationSeconds_);
     }
 
     auto touchesKid = [&](const FallingObject &item) {
@@ -634,12 +661,11 @@ void Renderer::updateGame(float rawDelta) {
         spawnBonus();
         nextBonusAt_ = elapsedSeconds_ + (mode_ == Mode::CoinRush ? 3.0f : 5.0f);
     }
-    if (!powerUp_.active && pendingComboDrops_ > 0) {
+    if (level_ % 2 != 0) pendingComboDrops_ = 0;
+    if (level_ % 2 == 0) pendingCloneDrop_ = false;
+    if (!powerUp_.active && (pendingCloneDrop_ || pendingComboDrops_ > 0)) {
+        if (!pendingCloneDrop_) --pendingComboDrops_;
         spawnPowerUp();
-        --pendingComboDrops_;
-    } else if (!powerUp_.active && elapsedSeconds_ >= nextPowerUpAt_ && (level_ >= 2 || mode_ == Mode::Party)) {
-        spawnPowerUp();
-        nextPowerUpAt_ = elapsedSeconds_ + (mode_ == Mode::Chaos || mode_ == Mode::Party ? 9.0f : 16.0f);
     }
     const bool earlyObstacles = mode_ == Mode::Bomb || mode_ == Mode::Chaos || mode_ == Mode::Survival;
     if ((level_ >= 2 || earlyObstacles) && elapsedSeconds_ >= nextObstacleAt_) {
@@ -711,6 +737,8 @@ void Renderer::updateLevel() {
     const int targetLevel = score_ / 10 + 1;
     while (level_ < targetLevel) {
         ++level_;
+        if (level_ % 2 == 0) pendingComboDrops_ = 1;
+        else if (level_ >= 3) pendingCloneDrop_ = true;
         if (static_cast<int>(balloons_.size()) < kMaxBalloons) {
             const float spacing = static_cast<float>(width_) / static_cast<float>(balloons_.size() + 2);
             balloons_.push_back(makeBalloon(spacing * static_cast<float>(balloons_.size() + 1), -60.0f,
@@ -842,6 +870,36 @@ std::array<float, 4> Renderer::resumeRect() const {
     return {w * .22f, h * .52f, w * .78f, h * .60f};
 }
 
+std::array<float, 4> Renderer::adRewardRect() const {
+    const float w = static_cast<float>(width_), h = static_cast<float>(height_);
+    return {w * .22f, h * .71f, w * .78f, h * .79f};
+}
+
+bool Renderer::reviveAvailable() const {
+    if (screen_ != Screen::GameOver || mode_ == Mode::Party || mode_ == Mode::TwoPlayer) return false;
+    return campaignStage_ <= 0 || campaignResultStars_ <= 0;
+}
+
+void Renderer::reviveFromAd() {
+    lives_ = 1;
+    reviveEase_ = 15.0f;
+    const float count = static_cast<float>(    balloons_.size());
+    int index = 0;
+    for (auto &balloon : balloons_) {
+        balloon.active = true;
+        balloon.x = width_ * (index + 1) / (count + 1.0f);
+        balloon.y = -balloon.radius - 10.0f;
+        balloon.age = -2.5f * index;
+        balloon.velocityY = 0.0f;
+        balloon.velocityX = 0.0f;
+        ++index;
+    }
+    addPopup("EXTRA LIFE!", width_ * .5f, height_ * .32f);
+    audio_.play(Audio::PowerUp);
+    lastFrameTime_ = {};
+    screen_ = Screen::Playing;
+}
+
 std::array<float, 4> Renderer::pauseMenuRect() const {
     const float w = static_cast<float>(width_), h = static_cast<float>(height_);
     return {w * .22f, h * .625f, w * .78f, h * .705f};
@@ -881,6 +939,12 @@ void Renderer::handleTap(float x, float y) {
         for (int i = 0; i < count; ++i) if (inside(menuRect(i, count, columns))) return i;
         return -1;
     };
+    if (adTimer_ > 0.0f) return;
+    if (reviveAvailable() && inside(adRewardRect())) {
+        adTimer_ = 5.0f;
+        audio_.play(Audio::Bounce);
+        return;
+    }
     if (screen_ == Screen::Paused) {
         if (inside(resumeRect())) {
             screen_ = Screen::Playing;
@@ -940,10 +1004,9 @@ void Renderer::handleTap(float x, float y) {
         return;
     }
     if (screen_ == Screen::MultiplayerMenu) {
-        const int choice = choose(3, 1);
+        const int choice = choose(2, 1);
         if (choice == 0) startMode(Mode::TwoPlayer);
-        if (choice == 1) screen_ = Screen::OnlineUnavailable;
-        if (choice == 2) screen_ = Screen::MainMenu;
+        if (choice == 1) screen_ = Screen::MainMenu;
         return;
     }
     if (screen_ == Screen::Settings) {

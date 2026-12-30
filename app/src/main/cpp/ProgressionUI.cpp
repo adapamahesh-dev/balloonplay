@@ -46,9 +46,9 @@ const char *resultMessage(progression::Result result) {
 }
 
 void Renderer::drawProgressionMenu() {
-    const char *names[] = {"BALLOON COLLECTION", "SKY ISLAND", "FUTURE SKIES", "BACK"};
-    const char *details[] = {"COLLECT AND MASTER", "BUILD AND EARN", "COMING SOON", "MAIN MENU"};
-    drawMenu("SKY KINGDOM", "CHOOSE AN ACTIVITY", names, details, 4, 1, false);
+    const char *names[] = {"BALLOON COLLECTION", "SKY ISLAND", "BACK"};
+    const char *details[] = {"COLLECT AND MASTER", "BUILD AND EARN", "MAIN MENU"};
+    drawMenu("SKY KINGDOM", "CHOOSE AN ACTIVITY", names, details, 3, 1, false);
 }
 
 void Renderer::drawCollection() {
@@ -223,12 +223,10 @@ void Renderer::drawSkyHub() {
 void Renderer::handleProgressionTap(float x, float y) {
     const float w = static_cast<float>(width_), h = static_cast<float>(height_);
     if (screen_ == Screen::ProgressionMenu) {
-        for (int i = 0; i < 4; ++i) {
-            if (!inRect(x, y, menuRect(i, 4, 1))) continue;
+        for (int i = 0; i < 3; ++i) {
+            if (!inRect(x, y, menuRect(i, 3, 1))) continue;
             progressionMessage_.clear();
-            if (i == 2) comingSoonReturn_ = Screen::ProgressionMenu;
-            screen_ = i == 0 ? Screen::Collection : i == 1 ? Screen::SkyHub :
-                      i == 2 ? Screen::ComingSoon : Screen::MainMenu;
+            screen_ = i == 0 ? Screen::Collection : i == 1 ? Screen::SkyHub : Screen::MainMenu;
             return;
         }
         return;

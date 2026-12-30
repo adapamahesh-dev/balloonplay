@@ -220,6 +220,13 @@ void Renderer::render() {
                   : 0.0f;
     lastFrameTime_ = now;
     mapTime_ += delta;
+    if (adTimer_ > 0.0f) {
+        adTimer_ -= delta;
+        if (adTimer_ <= 0.0f) {
+            adTimer_ = 0.0f;
+            reviveFromAd();
+        }
+    }
     if (screen_ != animationScreen_) {
         animationScreen_ = screen_;
         screenAnimationTime_ = 0.0f;

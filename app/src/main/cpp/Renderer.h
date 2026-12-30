@@ -20,7 +20,7 @@ constexpr float kKidScale = 1.5f;
 constexpr int kModeCount = 12;
 constexpr int kBalloonTypes = 10;
 constexpr int kObstacleTypes = 10;
-constexpr int kPowerUpTypes = 8;
+constexpr int kPowerUpTypes = 9;
 constexpr int kEnvironments = 10;
 constexpr int kAchievementCount = 9;
 constexpr int kBoardSize = 10;
@@ -249,6 +249,9 @@ private:
     std::array<float, 4> pauseRect() const;
     std::array<float, 4> resumeRect() const;
     std::array<float, 4> pauseMenuRect() const;
+    std::array<float, 4> adRewardRect() const;
+    bool reviveAvailable() const;
+    void reviveFromAd();
     float nextRandom(float minimum, float maximum);
     int playerFor(float x) const;
 
@@ -280,9 +283,11 @@ private:
     int powerUpKind_ = 0;
     float powerTimers_[kPowerUpTypes] = {};
     int lives_ = 0;
+    float adTimer_ = 0.0f;
     int combo_ = 0;
     float frenzyTime_ = 0.0f;
     int pendingComboDrops_ = 0;
+    bool pendingCloneDrop_ = false;
     float legendaryMessageTime_ = 0.0f;
     bool legendaryWon_ = false;
     int powerUpsCollected_ = 0;
@@ -290,6 +295,8 @@ private:
     float secondKidX_ = 0.0f;
     float kidHitAnimationSeconds_ = 0.0f;
     float secondKidHitAnimationSeconds_ = 0.0f;
+    float cloneX_ = 0.0f;
+    float cloneHitAnimationSeconds_ = 0.0f;
     float elapsedSeconds_ = 0.0f;
     std::chrono::steady_clock::time_point lastFrameTime_{};
     float nextHazardAt_ = 5.0f;
@@ -326,6 +333,7 @@ private:
     int campaignResultStars_ = 0;
     int campaignResultBonus_ = 0;
     int score_ = 0;
+    float reviveEase_ = 0.0f;
     int level_ = 1;
     int playerOneScore_ = 0;
     int playerTwoScore_ = 0;
