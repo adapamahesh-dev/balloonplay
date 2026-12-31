@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstring>
 #include <jni.h>
+#include <atomic>
 
 #include <game-activity/native_app_glue/android_native_app_glue.h>
 
@@ -129,6 +130,39 @@ void Renderer::initRenderer() {
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 }
 
+namespace {
+std::atomic<int> gAdResult{0};
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_msd_baloonplay_MainActivity_nativeAdResult(JNIEnv *, jobject, jint result) {
+    gAdResult = result;
+}
+
+bool Renderer::requestRewardedAd() {
+    JavaVM *vm = app_->activity->vm;
+    JNIEnv *env = nullptr;
+    bool attached = false;
+    if (vm->GetEnv(reinterpret_cast<void **>(&env), JNI_VERSION_1_6) == JNI_EDETACHED) {
+        if (vm->AttachCurrentThread(&env, nullptr) != JNI_OK) return false;
+        attached = true;
+    }
+    bool ok = false;
+    if (env != nullptr) {
+        jobject activity = app_->activity->javaGameActivity;
+        jclass cls = env->GetObjectClass(activity);
+        jmethodID method = cls != nullptr ? env->GetMethodID(cls, "showRewardedAd", "()V") : nullptr;
+        if (method != nullptr) {
+            gAdResult = 0;
+            env->CallVoidMethod(activity, method);
+            ok = !env->ExceptionCheck();
+        }
+        if (env->ExceptionCheck()) env->ExceptionClear();
+    }
+    if (attached) vm->DetachCurrentThread();
+    return ok;
+}
+
 void Renderer::initGlyphAtlas() {
     JavaVM *vm = app_->activity->vm;
     JNIEnv *env = nullptr;
@@ -222,9 +256,13 @@ void Renderer::render() {
     mapTime_ += delta;
     if (adTimer_ > 0.0f) {
         adTimer_ -= delta;
-        if (adTimer_ <= 0.0f) {
+        const int adResult = gAdResult.exchange(0);
+        if (adResult == 1) {
             adTimer_ = 0.0f;
             reviveFromAd();
+        } else if (adResult == 2 || adTimer_ <= 0.0f) {
+            adTimer_ = 0.0f;
+            addPopup("AD NOT AVAILABLE", width_ * .5f, height_ * .3f);
         }
     }
     if (screen_ != animationScreen_) {

@@ -252,6 +252,7 @@ private:
     std::array<float, 4> adRewardRect() const;
     bool reviveAvailable() const;
     void reviveFromAd();
+    bool requestRewardedAd();
     float nextRandom(float minimum, float maximum);
     int playerFor(float x) const;
 

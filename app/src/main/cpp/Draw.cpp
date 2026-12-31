@@ -1140,16 +1140,13 @@ void Renderer::drawScene() {
     }
     if (adTimer_ > 0.0f) {
         addRect(0, 0, w, h, {.04f, .05f, .12f, .94f});
-        const char *adTitle = "SAMPLE AD";
+        const char *adTitle = "LOADING AD...";
         const float titleScale = fitText(adTitle, w * .7f, std::min(w * .08f, h * .05f));
         addBoldText(adTitle, (w - std::strlen(adTitle) * titleScale * .82f) * .5f, h * .38f, titleScale, {1, .86f, .25f, 1});
-        std::snprintf(label, sizeof(label), "%d", static_cast<int>(std::ceil(adTimer_)));
-        const float countScale = std::min(w * .2f, h * .12f);
-        addBoldText(label, (w - std::strlen(label) * countScale * .82f) * .5f, h * .46f, countScale, {1, 1, 1, 1});
-        const char *adNote = "EXTRA LIFE AFTER THE AD";
+
+        const char *adNote = "WATCH THE AD TO EARN AN EXTRA LIFE";
         const float noteScale = fitText(adNote, w * .8f, std::min(w * .035f, h * .02f));
         addBoldText(adNote, (w - std::strlen(adNote) * noteScale * .82f) * .5f, h * .62f, noteScale, {.8f, .9f, 1, 1});
-        addRoundedRect(w * .2f, h * .68f, w * .8f, h * .70f, h * .01f, {.2f, .25f, .4f, 1});
-        addRoundedRect(w * .2f, h * .68f, w * (.2f + .6f * (1.0f - adTimer_ / 5.0f)), h * .70f, h * .01f, {1, .75f, .2f, 1});
+
     }
 }

@@ -557,7 +557,7 @@ void Renderer::updateGame(float rawDelta) {
     }
 
     reviveEase_ = std::max(0.0f, reviveEase_ - dt);
-    const float baseGravity = (230.0f + difficulty() * 15.0f) * (1.0f - .6f * reviveEase_ / 15.0f);
+    const float baseGravity = (230.0f + std::min(difficulty() * 6.0f, 90.0f)) * (1.0f - .6f * reviveEase_ / 15.0f);
     auto gravityFor = [&](const FallingObject &balloon) {
         float g = baseGravity;
         if (balloon.type == 9) g *= .55f;
@@ -577,7 +577,7 @@ void Renderer::updateGame(float rawDelta) {
             continue;
         }
         balloon.age += dt;
-        balloon.velocityY += gravityFor(balloon) * dt;
+        balloon.velocityY = std::min(balloon.velocityY + gravityFor(balloon) * dt, 620.0f);
         balloon.velocityX += windX_ * dt;
         if (mode_ == Mode::Weather && weather_ == 7)
             balloon.velocityX += std::sin(elapsedSeconds_ * 2.0f + balloon.age) * 100.0f * dt;
@@ -734,7 +734,7 @@ void Renderer::checkAchievements() {
 }
 
 void Renderer::updateLevel() {
-    const int targetLevel = score_ / 10 + 1;
+    const int targetLevel = score_ / 25 + 1;
     while (level_ < targetLevel) {
         ++level_;
         if (level_ % 2 == 0) pendingComboDrops_ = 1;
@@ -941,8 +941,9 @@ void Renderer::handleTap(float x, float y) {
     };
     if (adTimer_ > 0.0f) return;
     if (reviveAvailable() && inside(adRewardRect())) {
-        adTimer_ = 5.0f;
         audio_.play(Audio::Bounce);
+        if (requestRewardedAd()) adTimer_ = 60.0f;
+        else addPopup("AD NOT AVAILABLE", width_ * .5f, height_ * .3f);
         return;
     }
     if (screen_ == Screen::Paused) {

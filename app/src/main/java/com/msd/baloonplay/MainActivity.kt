@@ -6,15 +6,95 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Typeface
+import android.os.Bundle
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import com.google.android.gms.ads.AdError
+import com.google.android.gms.ads.AdRequest
+import com.google.android.gms.ads.FullScreenContentCallback
+import com.google.android.gms.ads.LoadAdError
+import com.google.android.gms.ads.MobileAds
+import com.google.android.gms.ads.rewarded.RewardedAd
+import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
 import com.google.androidgamesdk.GameActivity
 
 class MainActivity : GameActivity() {
     companion object {
+        // Google's sample rewarded ad unit. Replace with your own before release.
+        private const val REWARDED_AD_UNIT_ID = "ca-app-pub-3940256099942544/5224354917"
+        private const val AD_REWARDED = 1
+        private const val AD_FAILED = 2
+
         init {
             System.loadLibrary("baloonplay")
         }
+    }
+
+    private var rewardedAd: RewardedAd? = null
+    private var loadingAd = false
+    private var showWhenLoaded = false
+
+    private external fun nativeAdResult(result: Int)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        MobileAds.initialize(this) {}
+        loadRewardedAd()
+    }
+
+    private fun loadRewardedAd() {
+        if (loadingAd || rewardedAd != null) return
+        loadingAd = true
+        RewardedAd.load(this, REWARDED_AD_UNIT_ID, AdRequest.Builder().build(),
+            object : RewardedAdLoadCallback() {
+                override fun onAdLoaded(ad: RewardedAd) {
+                    loadingAd = false
+                    rewardedAd = ad
+                    if (showWhenLoaded) {
+                        showWhenLoaded = false
+                        presentRewardedAd()
+                    }
+                }
+
+                override fun onAdFailedToLoad(error: LoadAdError) {
+                    loadingAd = false
+                    if (showWhenLoaded) {
+                        showWhenLoaded = false
+                        nativeAdResult(AD_FAILED)
+                    }
+                }
+            })
+    }
+
+    // Called from the native thread when the player taps the extra-life button.
+    @Suppress("unused")
+    fun showRewardedAd() {
+        runOnUiThread {
+            if (rewardedAd != null) {
+                presentRewardedAd()
+            } else {
+                showWhenLoaded = true
+                loadRewardedAd()
+            }
+        }
+    }
+
+    private fun presentRewardedAd() {
+        val ad = rewardedAd ?: return
+        rewardedAd = null
+        var earned = false
+        ad.fullScreenContentCallback = object : FullScreenContentCallback() {
+            override fun onAdDismissedFullScreenContent() {
+                nativeAdResult(if (earned) AD_REWARDED else AD_FAILED)
+                loadRewardedAd()
+            }
+
+            override fun onAdFailedToShowFullScreenContent(error: AdError) {
+                nativeAdResult(AD_FAILED)
+                loadRewardedAd()
+            }
+        }
+        ad.show(this) { earned = true }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
